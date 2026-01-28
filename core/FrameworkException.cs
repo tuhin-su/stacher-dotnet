@@ -9,4 +9,10 @@ public class FrameworkException : Exception
     {
         Status = status;
     }
+
+    public FrameworkException(string message, int status, Exception inner)
+        : base(message, inner)
+    {
+        Status = status;
+    }
 }

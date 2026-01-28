@@ -1,5 +1,4 @@
 using Core;
-using Database.Models;
 
 namespace Database;
 
@@ -9,46 +8,36 @@ public class DbContext
 
     public DbContext()
     {
-        // Resolve DB plugin dynamically
         db = PluginContext.Use("db", "pgsql");
     }
 
     // ============================
-    // USER QUERIES
+    // GENERIC READ
     // ============================
 
-    public Task<List<Users>> Users()
+    public Task<List<T>> QueryMany<T>(string sql, params object[] args)
+        where T : class, new()
     {
-        return db.QueryMany<Users>(
-            "select * from users order by id"
-        );
+        return db.QueryMany<T>(sql, args);
     }
 
-    public Task<Users?> FindUserById(int id)
+    public Task<T?> QueryOne<T>(string sql, params object[] args)
+        where T : class, new()
     {
-        return db.QueryOne<Users>(
-            "select * from users where id = ?",
-            id
-        );
-    }
-
-    public Task<Users?> FindUserByEmail(string email)
-    {
-        return db.QueryOne<Users>(
-            "select * from users where email = ?",
-            email
-        );
+        return db.QueryOne<T>(sql, args);
     }
 
     // ============================
-    // USER COMMANDS (WRITE)
+    // GENERIC WRITE
     // ============================
 
-    public Task InsertUser(string name)
+    public Task Execute(string sql, params object[] args)
     {
-        return db.QueryOne<object>(
-            "insert into users(name) values ( ?) returning id",
-            name
-        );
+        return db.Execute(sql, args);
+    }
+
+    public Task<T?> ExecuteScalar<T>(string sql, params object[] args)
+    {
+        return db.ExecuteScalar<T>(sql, args);
     }
 }

@@ -6,35 +6,59 @@ namespace Endpoints;
 
 public class User : EndpointBase
 {
+    // ============================
+    // GET /users
+    // ============================
     [Endpoint("/users", Method = "GET")]
     public async Task<Response> list(Context ctx)
     {
         var db = new DbContext();
-        var users = await db.Users();
+
+        var users = await db.QueryMany<Users>(
+            "select * from users order by id"
+        );
 
         return Response.Ok(users);
     }
 
+    // ============================
+    // GET /users/{id}
+    // ============================
     [Endpoint("/users/{id}", Method = "GET")]
     public async Task<Response> get(Context ctx, int id)
     {
-        dynamic db = db = PluginContext.Use("db", "pgsql");;
-        var user = await db.QueryOne<dynamic>(
+        var db = new DbContext();
+
+        var user = await db.QueryOne<Users>(
             "select * from users where id = ?",
             id
         );
 
         if (user == null)
-            return Response.Fail("User not found",404);
+            return Response.Fail("User not found", 404);
+
         return Response.Ok(user);
     }
 
+    // ============================
+    // POST /users
+    // ============================
     [Endpoint("/users", Method = "POST")]
     public async Task<Response> create(Context ctx)
     {
-        var db = new DbContext();
-        await db.InsertUser("New User");
+        var body = await ctx.Body<CreateUserRequest>();
+        if (body == null)
+            return Response.Fail("Invalid body", 400);
 
-        return Response.Ok();
+        var db = new DbContext();
+
+        var id = await db.ExecuteScalar<int>(
+            "insert into users(name) values (?) returning id",
+            body.name
+        );
+
+        return Response.Ok(id, "User created");
     }
+
+    public record CreateUserRequest(string name);
 }

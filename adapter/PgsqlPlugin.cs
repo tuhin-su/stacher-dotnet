@@ -17,7 +17,7 @@ public class PgsqlPlugin : Plugin
 
     public PgsqlPlugin()
     {
-        var db = Core.Config.Get("application").GetProperty("database");
+        var db = Config.Get("application").GetProperty("database");
 
         var host = db.GetProperty("host").GetString();
         var port = db.GetProperty("port").GetInt32();
@@ -27,7 +27,7 @@ public class PgsqlPlugin : Plugin
         var ssl  = db.GetProperty("ssl").GetBoolean();
 
         if (string.IsNullOrWhiteSpace(host) || string.IsNullOrWhiteSpace(name))
-            throw new Exception("Invalid database configuration");
+            throw new FrameworkException("Invalid database configuration", 500);
 
         cs =
             $"Host={host};Port={port};Database={name};Username={user};Password={pass};" +
@@ -40,11 +40,8 @@ public class PgsqlPlugin : Plugin
     public async Task<T?> QueryOne<T>(string sql, params object[] args)
         where T : class, new()
     {
-        try
+        return await ExecuteSafe(async conn =>
         {
-            await using var conn = new NpgsqlConnection(cs);
-            await conn.OpenAsync();
-
             await using var cmd = BuildCommand(conn, sql, args);
             await using var reader = await cmd.ExecuteReaderAsync();
 
@@ -52,11 +49,7 @@ public class PgsqlPlugin : Plugin
                 return null;
 
             return Map<T>(reader);
-        }
-        catch (Exception)
-        {
-            throw new FrameworkException("Database operation failed", 500);
-        }
+        });
     }
 
     // =========================================================
@@ -65,12 +58,9 @@ public class PgsqlPlugin : Plugin
     public async Task<List<T>> QueryMany<T>(string sql, params object[] args)
         where T : class, new()
     {
-        try
+        return await ExecuteSafe(async conn =>
         {
             var list = new List<T>();
-
-            await using var conn = new NpgsqlConnection(cs);
-            await conn.OpenAsync();
 
             await using var cmd = BuildCommand(conn, sql, args);
             await using var reader = await cmd.ExecuteReaderAsync();
@@ -79,10 +69,57 @@ public class PgsqlPlugin : Plugin
                 list.Add(Map<T>(reader));
 
             return list;
-        }
-        catch (Exception)
+        });
+    }
+
+    // =========================================================
+    // EXECUTE (NO RESULT)
+    // =========================================================
+    public async Task Execute(string sql, params object[] args)
+    {
+        await ExecuteSafe(async conn =>
         {
-            throw new FrameworkException("Database operation failed", 500);
+            await using var cmd = BuildCommand(conn, sql, args);
+            await cmd.ExecuteNonQueryAsync();
+            return 0;
+        });
+    }
+
+    // =========================================================
+    // EXECUTE SCALAR
+    // =========================================================
+    public async Task<T?> ExecuteScalar<T>(string sql, params object[] args)
+    {
+        return await ExecuteSafe(async conn =>
+        {
+            await using var cmd = BuildCommand(conn, sql, args);
+            var result = await cmd.ExecuteScalarAsync();
+
+            if (result == null || result is DBNull)
+                return default;
+
+            return (T)Convert.ChangeType(result, typeof(T));
+        });
+    }
+
+    // =========================================================
+    // SAFE EXECUTION WRAPPER
+    // =========================================================
+    private async Task<T> ExecuteSafe<T>(Func<NpgsqlConnection, Task<T>> fn)
+    {
+        try
+        {
+            await using var conn = new NpgsqlConnection(cs);
+            await conn.OpenAsync();
+            return await fn(conn);
+        }
+        catch (FrameworkException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            throw new FrameworkException("Database operation failed", 500, ex);
         }
     }
 
