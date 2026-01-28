@@ -1,15 +1,21 @@
 {
   "app": {
-    "name": "Custom Endpoint Framework",
+    "name": "Stacher Framework",
     "env": "dev"
   },
+
+  "server": {
+    "host": "0.0.0.0",
+    "port": 5000
+  },
+
   "database": {
     "driver": "pgsql",
     "host": "localhost",
     "port": 5432,
-    "name": "testdb",
-    "user": "postgres",
-    "password": "postgres",
+    "name": "root",
+    "user": "root",
+    "password": "password",
     "ssl": false
   }
 }
