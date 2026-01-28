@@ -17,24 +17,24 @@ public class DbContext
     // USER QUERIES
     // ============================
 
-    public Task<List<User>> Users()
+    public Task<List<Users>> Users()
     {
-        return db.QueryMany<User>(
+        return db.QueryMany<Users>(
             "select * from users order by id"
         );
     }
 
-    public Task<User?> FindUserById(int id)
+    public Task<Users?> FindUserById(int id)
     {
-        return db.QueryOne<User>(
+        return db.QueryOne<Users>(
             "select * from users where id = ?",
             id
         );
     }
 
-    public Task<User?> FindUserByEmail(string email)
+    public Task<Users?> FindUserByEmail(string email)
     {
-        return db.QueryOne<User>(
+        return db.QueryOne<Users>(
             "select * from users where email = ?",
             email
         );
@@ -44,12 +44,11 @@ public class DbContext
     // USER COMMANDS (WRITE)
     // ============================
 
-    public Task InsertUser(string email, string password)
+    public Task InsertUser(string name)
     {
         return db.QueryOne<object>(
-            "insert into users(email, password) values (?, ?)",
-            email,
-            password
+            "insert into users(name) values ( ?) returning id",
+            name
         );
     }
 }

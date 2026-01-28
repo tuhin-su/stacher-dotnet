@@ -1,7 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 
-namespace project.database.Models;
+namespace Database.Models;
 
 public partial class Users
 {
