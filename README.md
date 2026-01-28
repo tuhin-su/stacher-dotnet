@@ -1,20 +1,27 @@
+
 # 🚀 Stacher Framework
 
-**A high-performance, annotation-driven API framework for modern backend development**
+**A high-performance, annotation-driven API framework with explicit control and zero hidden magic**
 
-Stacher is a **minimal, fast, and opinionated backend framework** designed for developers who want **full control**, **predictable performance**, and **clean architecture**—without the overhead of traditional MVC frameworks.
+Stacher is a **minimal, fast, and opinionated backend framework** designed for developers who want:
+
+* full control over infrastructure usage
+* predictable performance
+* clean, long-term maintainable architecture
+
+— without the overhead of traditional MVC frameworks.
 
 ---
 
 ## ✨ Why Stacher?
 
-Stacher was built to solve common problems in modern backend development:
+Stacher was built to eliminate common backend pain points:
 
 * Heavy frameworks with complex lifecycles
 * Slow startup times
-* Too much “magic”
+* Implicit dependency injection
+* Hidden runtime behavior
 * Manual endpoint registration
-* Inconsistent API responses
 * Tight coupling between business logic and infrastructure
 
 **Stacher removes all of that.**
@@ -32,7 +39,7 @@ Stacher is built on **non-negotiable principles**:
 5. **No runtime scanning**
 6. **Clear separation of concerns**
 7. **Fast by default**
-8. **Easy to reason about**
+8. **Framework core is written once and never touched again**
 
 If a feature violates these principles, it does not belong in the core.
 
@@ -54,10 +61,11 @@ Unified Response
 JSON Output
 ```
 
-### What this means:
+### What this means
 
 * No controllers
 * No middleware chains
+* No implicit DI
 * No attribute routing per request
 * No session state
 * No hidden behavior
@@ -67,26 +75,26 @@ JSON Output
 ## 📁 Project Structure
 
 ```
-project/
-├── core/        # Framework internals (rarely changed)
+backend/
+├── core/        # Framework internals (written once, rarely changed)
 ├── endpoints/   # Developer-defined APIs
-├── database/    # Models, DTOs, migrations
-├── adapter/     # DB, MQ, Cache adapters
+├── adapter/     # Drop-in infrastructure adapters (plugins)
+├── database/    # Models, DTOs
 ├── utility/     # Helpers (JWT, Hash, Validation)
 ├── config/      # Application configuration
 ```
 
 ### Responsibility Split
 
-* **core** → framework authors
+* **core** → framework authors only
 * **endpoints** → application developers
-* **adapter** → infrastructure engineers
+* **adapter** → infrastructure / driver plugins
 
 ---
 
 ## 🔌 Endpoint System (`@endpoint` style)
 
-Stacher uses annotation-style endpoint definitions.
+Stacher uses **annotation-style endpoint definitions**.
 
 ### Example
 
@@ -94,9 +102,9 @@ Stacher uses annotation-style endpoint definitions.
 public class Auth : EndpointBase
 {
     [Endpoint("/login", Method = "POST")]
-    public async Task<Response> login(Context ctx)
+    public Task<Response> login(Context ctx)
     {
-        return Response.Ok(null, "Login successful");
+        return Task.FromResult(Response.Ok(null, "Login successful"));
     }
 }
 ```
@@ -107,15 +115,13 @@ public class Auth : EndpointBase
 * Explicit public API contract
 * No controller classes
 * No manual registration
-* Auto-discovered at startup
+* Auto-discovered once at startup
 
 ---
 
 ## 📦 Unified Response Contract (Mandatory)
 
-Every endpoint **must** return a `Response` object.
-
-### Response Format
+Every endpoint **must** return a `Response`.
 
 ```json
 {
@@ -128,75 +134,83 @@ Every endpoint **must** return a `Response` object.
 ### Why this matters
 
 * Consistent client handling
-* Simple logging and tracing
-* Easy monitoring and debugging
+* Easy logging and tracing
 * Stable API contracts
-* Easier versioning
+* Easier monitoring and versioning
 
 ---
 
-## 🗄️ Database Access
+## 🔌 Adapter System (Plugin-Style, Auto-Loaded)
 
-All endpoints automatically receive a database adapter:
+### Core Rule (Very Important)
 
-```csharp
-protected readonly dynamic db;
-```
+> **Adapters are auto-loaded by inheritance,
+> but NEVER auto-injected.**
 
-### Example
-
-```csharp
-var user = await db.QueryOne<User>(
-    "select * from users where email=?",
-    email
-);
-```
-
-### Rules
-
-* Endpoints do **not** know which database is used
-* Database implementation is swappable
-* SQL or ORM can be used
-* Models live in `database/Models`
+* Core does not know which adapters exist
+* Core never changes when new drivers are added
+* Developers explicitly opt-in to adapters they need
 
 ---
 
-## 🔁 Adapter System (Infrastructure Isolation)
+### Adapter Design
 
-Adapters isolate infrastructure concerns from business logic.
+Every adapter:
 
-### Supported Adapter Types
+* Extends the core `Adapter` base class
+* Declares its **type** and **name**
+* Is automatically discovered at startup
 
-* Database
-* Message Queue
-* Cache
-* External services
+```csharp
+public class PgsqlAdapter : Adapter
+{
+    public override string Type => "db";
+    public override string Name => "pgsql";
+}
+```
 
-### Why adapters exist
+Just dropping this file into `adapter/` is enough.
 
-* Avoid vendor lock-in
-* Improve testability
-* Enable future replacements
-* Keep endpoints clean
+✔ No registration
+✔ No wiring
+✔ No core changes
+
+---
+
+### Using Adapters (Explicit, Manual)
+
+Adapters are **not injected automatically**.
+
+Developers explicitly request them when needed:
+
+```csharp
+var db = AdapterContext.Use<Adapter>("db", "pgsql");
+```
+
+This ensures:
+
+* No hidden dependencies
+* No unused infrastructure
+* Clear intent in code
+* Predictable execution
 
 ---
 
 ## ⚙️ Configuration
 
-All configuration lives in `config/`.
+All configuration lives in `config/` and is loaded once at startup.
 
+Example:
+
+```json
+{
+  "database": {
+    "driver": "pgsql"
+  }
+}
 ```
-config/
-├── application.json
-├── database.json
-└── cache.json
-```
 
-Rules:
-
-* No hard-coded secrets
-* Loaded once at startup
-* Consumed by adapters and core
+Changing drivers requires **no code changes**.
 
 ---
 
@@ -205,16 +219,16 @@ Rules:
 ### What Stacher Does
 
 * Reflection only once (startup)
-* Delegate caching
+* In-memory route table (O(1))
 * Async I/O
+* No DI container
 * No middleware chains
-* No dependency injection container
 
 ### What Stacher Avoids
 
 * Runtime scanning
+* Implicit dependency injection
 * Attribute routing per request
-* Heavy abstractions
 * Global mutable state
 
 **Result:** predictable, low-latency execution.
@@ -224,10 +238,9 @@ Rules:
 ## 🔐 Security Principles
 
 * Routes are immutable after startup
-* No exposure of class names
-* Centralized request handling
-* Centralized authentication (future)
-* Smaller attack surface
+* No exposure of internal class names
+* Centralized request dispatch
+* Smaller attack surface by design
 
 Security is enforced in **core**, not scattered across endpoints.
 
@@ -239,15 +252,15 @@ Security is enforced in **core**, not scattered across endpoints.
 
 * Write small, focused endpoints
 * Always return `Response`
-* Use adapters for external systems
+* Explicitly request adapters when needed
 * Keep business logic inside endpoints
-* Add shared logic to `utility`
+* Add helpers in `utility`
 
 ### Don’t
 
-* Modify core routing logic
+* Modify core framework code
+* Assume adapters exist automatically
 * Return raw objects
-* Access infrastructure directly
 * Add runtime magic
 * Introduce global state
 
@@ -260,8 +273,8 @@ Security is enforced in **core**, not scattered across endpoints.
 * SaaS backends
 * High-throughput systems
 * API gateways
-* Startup projects
-* College projects that need a production path
+* Startup backends
+* College projects that must scale to production
 
 ---
 
@@ -270,17 +283,502 @@ Security is enforced in **core**, not scattered across endpoints.
 * Full MVC web applications
 * Server-side rendered UIs
 * UI-heavy frameworks
-* Applications needing runtime plugin injection
+* Systems requiring runtime plugin hot-loading
 
 ---
 
-## 🛣️ Roadmap
+## 🛣️ Roadmap (Core-Safe)
 
-Planned without breaking core principles:
+Planned **without breaking core principles**:
 
-* Source Generators (remove reflection)
-* OpenAPI generation
-* Authentication & RBAC
+* Source generators (remove reflection)
+* OpenAPI export
+* Auth & RBAC helpers
 * Rate limiting
-* Plugin system
+* External adapter DLL loading
 * Gateway mode
+
+---
+
+## 🧠 Final Thought
+
+> **Stacher is a framework for developers who want control, clarity, and speed.**
+> Core is stable.
+> Everything else is replaceable.
+
+
+# Create a Adepter
+
+Create:
+
+```
+adapter/PgsqlAdapter.cs
+```
+
+That:
+
+* extends `Adapter`
+* reads config
+* opens PostgreSQL connection
+* exposes DB methods
+* works immediately after restart
+
+---
+
+# 1️⃣ CONFIG (FIRST)
+
+You already have `config/application.json`.
+
+Update it like this 👇
+
+📄 **`backend/config/application.json`**
+
+```json
+{
+  "database": {
+    "driver": "pgsql",
+    "host": "localhost",
+    "port": 5432,
+    "name": "testdb",
+    "user": "postgres",
+    "password": "postgres",
+    "ssl": false
+  }
+}
+```
+
+🔒 Rule
+
+* **Adapter reads config**
+* Core never cares what’s inside
+
+---
+
+# 2️⃣ INSTALL POSTGRES CLIENT LIBRARY
+
+From `backend/`:
+
+```bash
+dotnet add package Npgsql
+```
+
+This is the **official PostgreSQL driver**.
+
+---
+
+# 3️⃣ CREATE THE ADAPTER FILE
+
+📄 **`backend/adapter/PgsqlAdapter.cs`**
+
+```csharp
+using Core;
+using Npgsql;
+using System.Reflection;
+
+namespace Adapter;
+
+public class PgsqlAdapter : Adapter
+{
+    public override string Type => "db";
+    public override string Name => "pgsql";
+
+    private readonly string _connectionString;
+
+    public PgsqlAdapter()
+    {
+        var db = Config.Get("application").GetProperty("database");
+
+        var host = db.GetProperty("host").GetString();
+        var port = db.GetProperty("port").GetInt32();
+        var name = db.GetProperty("name").GetString();
+        var user = db.GetProperty("user").GetString();
+        var pass = db.GetProperty("password").GetString();
+        var ssl  = db.GetProperty("ssl").GetBoolean();
+
+        _connectionString =
+            $"Host={host};Port={port};Database={name};Username={user};Password={pass};SslMode={(ssl ? "Require" : "Disable")}";
+    }
+
+    // ---------- PUBLIC API ----------
+
+    public async Task<T?> QueryOne<T>(string sql, params object[] args)
+        where T : class, new()
+    {
+        await using var conn = new NpgsqlConnection(_connectionString);
+        await conn.OpenAsync();
+
+        await using var cmd = BuildCommand(conn, sql, args);
+        await using var reader = await cmd.ExecuteReaderAsync();
+
+        if (!await reader.ReadAsync())
+            return null;
+
+        return Map<T>(reader);
+    }
+
+    // ---------- INTERNAL HELPERS ----------
+
+    private static NpgsqlCommand BuildCommand(
+        NpgsqlConnection conn,
+        string sql,
+        object[] args)
+    {
+        var cmd = new NpgsqlCommand();
+        cmd.Connection = conn;
+
+        for (int i = 0; i < args.Length; i++)
+        {
+            var param = $"@p{i}";
+            cmd.Parameters.AddWithValue(param, args[i]);
+            sql = ReplaceFirst(sql, "?", param);
+        }
+
+        cmd.CommandText = sql;
+        return cmd;
+    }
+
+    private static string ReplaceFirst(string text, string search, string replace)
+    {
+        var pos = text.IndexOf(search);
+        if (pos < 0) return text;
+
+        return text[..pos] + replace + text[(pos + search.Length)..];
+    }
+
+    private static T Map<T>(NpgsqlDataReader reader)
+        where T : class, new()
+    {
+        var obj = new T();
+        var props = typeof(T).GetProperties(BindingFlags.Public | BindingFlags.Instance);
+
+        foreach (var prop in props)
+        {
+            if (!HasColumn(reader, prop.Name))
+                continue;
+
+            var val = reader[prop.Name];
+            if (val is DBNull)
+                continue;
+
+            prop.SetValue(obj, val);
+        }
+
+        return obj;
+    }
+
+    private static bool HasColumn(NpgsqlDataReader reader, string name)
+    {
+        for (int i = 0; i < reader.FieldCount; i++)
+        {
+            if (reader.GetName(i).Equals(name, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
+    }
+}
+```
+
+🔥 This file alone is enough
+🔥 No registration
+🔥 No core change
+
+---
+
+# 4️⃣ AUTOLOAD CONFIRMATION
+
+When you run:
+
+```bash
+dotnet run
+```
+
+Your `AdapterAutoloader` will automatically:
+
+* discover `PgsqlAdapter`
+* instantiate it
+* register it as:
+
+  ```
+  Type = "db"
+  Name = "pgsql"
+  ```
+
+---
+
+# 5️⃣ USE IT IN AN ENDPOINT (MANUAL, EXPLICIT)
+
+📄 **`endpoints/Auth.cs`**
+
+```csharp
+using Core;
+
+namespace Endpoints;
+
+public class Auth : EndpointBase
+{
+    [Endpoint("/login", Method = "GET")]
+    public async Task<Response> login(Context ctx)
+    {
+        var db = AdapterContext.Use<Adapter>("db", "pgsql");
+
+        var user = await ((dynamic)db).QueryOne<Database.Models.User>(
+            "select * from users where email = ?",
+            "test@test.com"
+        );
+
+        if (user == null)
+            return Response.Fail("User not found");
+
+        return Response.Ok(user, "Login success");
+    }
+}
+```
+
+✔ Adapter opt-in
+✔ Explicit
+✔ No magic
+
+---
+
+# 6️⃣ BUILD & RUN
+
+```bash
+dotnet clean
+dotnet build
+dotnet run
+```
+
+Test:
+
+```bash
+curl http://localhost:5000/login
+```
+
+---
+
+# 🔒 IMPORTANT RULES (LOCK THESE)
+
+1. Adapter constructor loads config
+2. Adapter owns connection logic
+3. Core never references DB
+4. Endpoints opt-in manually
+5. Restart app → adapter available
+
+---
+
+# 🧠 FINAL MENTAL MODEL
+
+> **Adapters are plugins.
+> Plugins read config.
+> Core does not care.
+> Endpoints choose what to use.**
+
+You now have a **real PostgreSQL adapter** that fits your framework **perfectly**.
+
+---
+
+# Create Endpoint
+Perfect 👍
+I’ll guide you **step-by-step** to create an endpoint **the Stacher way**, matching your **final framework design**:
+
+* ✅ No controllers
+* ✅ No DI
+* ✅ No auto-injected adapters
+* ✅ Explicit, opt-in usage
+* ✅ Auto-loaded by attribute
+
+We’ll build **one real endpoint** you can run immediately.
+
+---
+
+# 🎯 GOAL
+
+Create a working endpoint:
+
+```
+GET /ping
+POST /login
+```
+
+Using:
+
+* `EndpointAttribute`
+* `EndpointBase`
+* `Response`
+* Optional adapter usage
+
+---
+
+# 1️⃣ CREATE ENDPOINT FILE
+
+Create this file:
+
+📄 **`backend/endpoints/Auth.cs`**
+
+```csharp
+using Core;
+using Database.Models;
+
+namespace Endpoints;
+
+public class Auth : EndpointBase
+{
+    // ------------------------------
+    // Simple health endpoint
+    // ------------------------------
+    [Endpoint("/ping", Method = "GET")]
+    public Task<Response> ping(Context ctx)
+    {
+        return Task.FromResult(
+            Response.Ok("pong", "Service alive")
+        );
+    }
+
+    // ------------------------------
+    // Login example (uses DB adapter)
+    // ------------------------------
+    [Endpoint("/login", Method = "POST")]
+    public async Task<Response> login(Context ctx)
+    {
+        // Explicit adapter usage (NO magic)
+        var db = AdapterContext.Use<Adapter>(
+            "db",
+            Config.Get("application")
+                .GetProperty("database")
+                .GetProperty("driver")
+                .GetString()!
+        );
+
+        var user = await ((dynamic)db).QueryOne<User>(
+            "select * from users where email = ?",
+            "test@test.com"
+        );
+
+        if (user == null)
+            return Response.Fail("Invalid credentials", 401);
+
+        return Response.Ok(user, "Login success");
+    }
+}
+```
+
+🔥 That’s a **complete endpoint**
+🔥 No registration
+🔥 No wiring
+🔥 Auto-loaded at startup
+
+---
+
+# 2️⃣ HOW AUTOLOADING WORKS (IMPORTANT)
+
+At startup:
+
+```
+AdapterAutoloader.Load()
+Router.Init()
+```
+
+Router will:
+
+* Scan all assemblies
+* Find classes extending `EndpointBase`
+* Find methods with `[Endpoint]`
+* Register route → method mapping
+
+No extra code required.
+
+---
+
+# 3️⃣ VERIFY ROUTER SUPPORTS THIS
+
+Your `EndpointAttribute` must look like this:
+
+📄 **`core/EndpointAttribute.cs`**
+
+```csharp
+namespace Core;
+
+[AttributeUsage(AttributeTargets.Method)]
+public class EndpointAttribute : Attribute
+{
+    public string Route { get; }
+    public string Method { get; set; } = "GET";
+
+    public EndpointAttribute(string route)
+    {
+        Route = route;
+    }
+}
+```
+
+✔ Required for auto-discovery
+
+---
+
+# 4️⃣ RUN & TEST
+
+From `backend/`:
+
+```bash
+dotnet build
+dotnet run
+```
+
+---
+
+## Test `/ping`
+
+```bash
+curl http://localhost:5000/ping
+```
+
+Expected:
+
+```json
+{
+  "status": 200,
+  "data": "pong",
+  "msg": "Service alive"
+}
+```
+
+---
+
+## Test `/login`
+
+```bash
+curl -X POST http://localhost:5000/login
+```
+
+Expected (if DB works):
+
+```json
+{
+  "status": 200,
+  "data": {
+    "id": 1,
+    "email": "test@test.com"
+  },
+  "msg": "Login success"
+}
+```
+
+---
+
+# 5️⃣ ENDPOINT RULES (LOCK THESE)
+
+✔ One class can contain many endpoints
+✔ One method = one route
+✔ Always return `Response`
+✔ No DB auto-injection
+✔ Explicit adapter usage only
+
+---
+
+# 🧠 ENDPOINT MENTAL MODEL
+
+> **Endpoint = pure function
+> Request in → Response out
+> Everything else is explicit**
+
+---

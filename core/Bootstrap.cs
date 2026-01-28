@@ -10,6 +10,7 @@ public static class Bootstrap
         var builder = WebApplication.CreateBuilder(args);
         var app = builder.Build();
 
+        AdapterAutoloader.Load();
         Router.Init();
 
         app.Run(async context =>
