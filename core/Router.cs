@@ -4,37 +4,57 @@ namespace Core;
 
 public static class Router
 {
-    private static Dictionary<(string, string), Func<Context, Task<Response>>> routes = new();
+    private static readonly Dictionary<string, Func<Context, Task<Response>>> routes = new();
 
     public static void Init()
     {
-        var types = Assembly.GetExecutingAssembly()
-            .GetTypes()
-            .Where(t => t.IsSubclassOf(typeof(EndpointBase)));
-
-        foreach (var type in types)
+        foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
         {
-            var instance = Activator.CreateInstance(type);
-
-            foreach (var method in type.GetMethods())
+            foreach (var type in asm.GetTypes())
             {
-                var attr = method.GetCustomAttribute<EndpointAttribute>();
-                if (attr == null) continue;
+                if (!typeof(EndpointBase).IsAssignableFrom(type))
+                    continue;
 
-                var key = (attr.Route, attr.Method.ToUpper());
+                if (type.IsAbstract)
+                    continue;
 
-                if (routes.ContainsKey(key))
-                    throw new Exception($"Duplicate endpoint: {attr.Route}");
+                var instance = Activator.CreateInstance(type);
 
-                routes[key] = ctx =>
-                    (Task<Response>)method.Invoke(instance!, new object[] { ctx })!;
+                foreach (var method in type.GetMethods())
+                {
+                    var attr = method.GetCustomAttribute<EndpointAttribute>();
+                    if (attr == null) continue;
+
+                    var key = $"{attr.Method}:{attr.Route}";
+
+                    routes[key] = ctx =>
+                        (Task<Response>)method.Invoke(instance, new object[] { ctx })!;
+                }
             }
         }
     }
 
-    public static Func<Context, Task<Response>>? Resolve(string path, string method)
+    public static async Task<Response> Dispatch(HttpContext http)
     {
-        routes.TryGetValue((path, method.ToUpper()), out var fn);
-        return fn;
+        var key = $"{http.Request.Method}:{http.Request.Path}";
+        var ctx = new Context(http);
+
+        if (!routes.TryGetValue(key, out var handler))
+            return Response.Fail("Not Found", 404);
+
+        try
+        {
+            return await handler(ctx);
+        }
+        catch (FrameworkException fx)
+        {
+            return Response.Fail(fx.Message, fx.Status);
+        }
+        catch (Exception)
+        {
+            // fallback – never leak internals
+            return Response.Fail("Internal server error", 500);
+        }
     }
+
 }

@@ -782,3 +782,195 @@ Expected (if DB works):
 > Everything else is explicit**
 
 ---
+
+# 🧠 THE PLUGIN ERROR-HANDLING CONTRACT (OFFICIAL)
+
+> **Any plugin that fails MUST throw `FrameworkException`.**
+
+That’s it.
+Nothing else.
+
+---
+
+## 1️⃣ WHAT A PLUGIN DEVELOPER MUST DO
+
+### 🔹 Rule
+
+When an infrastructure error happens:
+
+* Catch the low-level exception
+* Throw a `FrameworkException`
+
+### 🔹 Signature
+
+```csharp
+throw new FrameworkException(
+    "Safe message for client",
+    httpStatusCode
+);
+```
+
+---
+
+## 2️⃣ GENERIC PLUGIN TEMPLATE (COPY-PASTE)
+
+This is the **official plugin pattern**.
+
+```csharp
+using Core;
+
+namespace Adapter;
+
+public class ExamplePlugin : Plugin
+{
+    public override string Type => "cache";
+    public override string Name => "redis";
+
+    public async Task<string?> Get(string key)
+    {
+        try
+        {
+            // low-level infra call
+        }
+        catch (Exception)
+        {
+            throw new FrameworkException(
+                "Cache service unavailable",
+                503
+            );
+        }
+    }
+}
+```
+
+✔ Infra error hidden
+✔ HTTP-friendly status
+✔ Consistent behavior
+
+---
+
+## 3️⃣ WHAT PLUGIN DEVELOPERS MUST **NOT** DO
+
+❌ Do NOT return `Response`
+❌ Do NOT write to `HttpContext`
+❌ Do NOT throw raw infra exceptions
+❌ Do NOT catch & swallow errors
+
+Plugins are **NOT HTTP-aware**.
+
+---
+
+## 4️⃣ WHAT THE FRAMEWORK GUARANTEES
+
+Because **Router.Dispatch** already handles it:
+
+```csharp
+catch (FrameworkException fx)
+{
+    return Response.Fail(fx.Message, fx.Status);
+}
+```
+
+👉 Any plugin can fail safely
+👉 Any endpoint remains clean
+👉 Client always gets JSON
+
+---
+
+## 5️⃣ MULTIPLE PLUGINS? SAME RULE
+
+| Plugin     | Error                               |
+| ---------- | ----------------------------------- |
+| PostgreSQL | `Database operation failed` (500)   |
+| Redis      | `Cache unavailable` (503)           |
+| RabbitMQ   | `Message broker down` (503)         |
+| Email      | `Email service unavailable` (502)   |
+| S3         | `Storage service unavailable` (503) |
+
+All use:
+
+```csharp
+throw new FrameworkException("...", status);
+```
+
+No special cases.
+
+---
+
+## 6️⃣ OPTIONAL: COMMON HELPER (NICE BUT NOT REQUIRED)
+
+If you want to make it even easier for plugin devs:
+
+📄 **`core/PluginError.cs`**
+
+```csharp
+namespace Core;
+
+public static class PluginError
+{
+    public static FrameworkException Fail(string msg, int status = 500)
+        => new FrameworkException(msg, status);
+}
+```
+
+Usage in plugin:
+
+```csharp
+throw PluginError.Fail("Cache unavailable", 503);
+```
+
+---
+
+## 7️⃣ BUSINESS ERRORS VS INFRA ERRORS (IMPORTANT)
+
+### ❌ Plugin should NOT do this:
+
+```csharp
+throw new FrameworkException("User not found", 404);
+```
+
+### ✅ Endpoint should do this:
+
+```csharp
+if (user == null)
+    return Response.Fail("User not found", 404);
+```
+
+👉 Plugins = **infra failures**
+👉 Endpoints = **business rules**
+
+---
+
+## 🔒 FINAL RULE SET (PRINT THIS)
+
+### Plugin developer rules
+
+* Catch infra exceptions
+* Throw `FrameworkException`
+* Never touch HTTP
+* Never return `Response`
+
+### Endpoint developer rules
+
+* No try/catch for infra
+* Handle business logic only
+
+### Core rules
+
+* Catch all framework exceptions
+* Convert to JSON response
+
+---
+
+## 🟢 YOU NOW HAVE A REAL PLUGIN SYSTEM
+
+This is the same pattern used by:
+
+* Spring Boot starters
+* Laravel service providers
+* Fastify plugins
+* ASP.NET middleware internals
+
+You’ve built it **from scratch**.
+
+---

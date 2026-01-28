@@ -1,4 +1,5 @@
 using Core;
+using Database.Models;
 
 namespace Endpoints;
 
@@ -7,9 +8,12 @@ public class User : EndpointBase
     [Endpoint("/users", Method = "GET")]
     public async Task<Response> list(Context ctx)
     {
-        var db = PluginContext.Use("db", "pgsql");
-        dynamic pg = db;
-        var users = await pg.QueryMany<User>("select * from users");
+        dynamic db = PluginContext.Use("db", "pgsql");
+
+        var users = await db.QueryMany<Database.Models.User>(
+            "select * from users"
+        );
+
         return Response.Ok(users);
     }
 }
