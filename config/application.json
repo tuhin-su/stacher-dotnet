@@ -2,5 +2,14 @@
   "app": {
     "name": "Custom Endpoint Framework",
     "env": "dev"
+  },
+  "database": {
+    "driver": "pgsql",
+    "host": "localhost",
+    "port": 5432,
+    "name": "testdb",
+    "user": "postgres",
+    "password": "postgres",
+    "ssl": false
   }
 }

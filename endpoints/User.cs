@@ -4,15 +4,12 @@ namespace Endpoints;
 
 public class User : EndpointBase
 {
-    [Endpoint("/user/list", Method = "GET")]
-    public Task<Response> list(Context ctx)
+    [Endpoint("/users", Method = "GET")]
+    public async Task<Response> list(Context ctx)
     {
-        return Task.FromResult(Response.Ok(new[] { "user1", "user2" }));
-    }
-
-    [Endpoint("/user/create", Method = "POST")]
-    public Task<Response> create(Context ctx)
-    {
-        return Task.FromResult(Response.Ok(null, "User created"));
+        var db = PluginContext.Use("db", "pgsql");
+        dynamic pg = db;
+        var users = await pg.QueryMany<User>("select * from users");
+        return Response.Ok(users);
     }
 }
